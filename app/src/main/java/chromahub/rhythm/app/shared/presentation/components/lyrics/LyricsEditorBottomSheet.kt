@@ -181,7 +181,8 @@ fun LyricsEditorBottomSheet(
     onDismiss: () -> Unit,
     onSave: (String, Int, String) -> Unit,
     onRefresh: () -> Unit = {},
-    onEmbedInFile: (String) -> Unit = {}
+    onEmbedInFile: (String) -> Unit = {},
+    onSearchOnlineLyrics: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -1192,6 +1193,31 @@ fun LyricsEditorBottomSheet(
                             )
                         }
                     }
+
+                    // Find a different version online (also useful when the
+                    // current lyrics exist but are for the wrong recording).
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    RhythmGroupedButton(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp),
+                        size = RhythmButtonSize.Large
+                    ) {
+                        RhythmButtonWeighted(
+                            onClick = {
+                                HapticUtils.performHapticFeedback(context, haptic, HapticType.HEAVY)
+                                onSearchOnlineLyrics()
+                            },
+                            weight = 1f,
+                            isFirst = true,
+                            isLast = true,
+                            icon = MaterialSymbolIcon("search", filled = true),
+                            text = context.getString(R.string.lyrics_search_online)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
             }
         }
 

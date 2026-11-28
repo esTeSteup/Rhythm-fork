@@ -111,6 +111,8 @@ import java.util.Collections
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import chromahub.rhythm.app.shared.data.model.LyricsData
+import chromahub.rhythm.app.shared.data.model.OnlineLyricsCandidate
+import chromahub.rhythm.app.util.OnlineLyricsMatcher
 import chromahub.rhythm.app.util.PendingWriteRequest
 import chromahub.rhythm.app.util.PendingBatchWriteRequest
 import chromahub.rhythm.app.util.PendingLyricsWriteRequest
@@ -172,6 +174,9 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
         // Keep manually imported lyrics bounded to avoid UI stalls and oversized cache files.
         private const val MAX_EDITABLE_LYRICS_CHARS = 200_000
+
+        // Cap the manual search sheet; LRCLib can return dozens of near-duplicates.
+        private const val MAX_ONLINE_LYRICS_RESULTS = 30
 
         // Avoid rapid controller rebuild storms during cold start/service reconnect windows.
         private const val CONTROLLER_CONNECT_MIN_INTERVAL_MS = 750L
@@ -336,6 +341,19 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     // Track lyrics adjustment offset
     private val _lyricsTimeOffset = MutableStateFlow(0)
     val lyricsTimeOffset: StateFlow<Int> = _lyricsTimeOffset.asStateFlow()
+
+    // Manual online lyrics search (LRCLib)
+    private val _onlineLyricsSearchResults = MutableStateFlow<List<OnlineLyricsCandidate>>(emptyList())
+    val onlineLyricsSearchResults: StateFlow<List<OnlineLyricsCandidate>> = _onlineLyricsSearchResults.asStateFlow()
+
+    private val _isSearchingOnlineLyrics = MutableStateFlow(false)
+    val isSearchingOnlineLyrics: StateFlow<Boolean> = _isSearchingOnlineLyrics.asStateFlow()
+
+    private val _onlineLyricsSearchError = MutableStateFlow(false)
+    val onlineLyricsSearchError: StateFlow<Boolean> = _onlineLyricsSearchError.asStateFlow()
+
+    private var onlineLyricsSearchJob: Job? = null
+    private var onlineLyricsSearchSongId: String? = null
 
     // New helper methods
     private val _serviceConnected = MutableStateFlow(false)
@@ -8439,7 +8457,159 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         Log.d(TAG, "Manual retry of lyrics fetch requested")
         fetchLyricsForCurrentSong(retryCount = 0, forceRefresh = true)
     }
-    
+
+    /**
+     * Clears the manual online-search state. Call when the sheet opens so stale
+     * results from a previous song or query do not flash on screen.
+     */
+    fun resetOnlineLyricsSearch() {
+        onlineLyricsSearchJob?.cancel()
+        onlineLyricsSearchJob = null
+        onlineLyricsSearchSongId = null
+        _onlineLyricsSearchResults.value = emptyList()
+        _onlineLyricsSearchError.value = false
+        _isSearchingOnlineLyrics.value = false
+    }
+
+    /**
+     * Searches LRCLib for the manual search sheet and ranks candidates with the
+     * component-derived matcher. The user then picks a result explicitly; no
+     * automatic replacement happens here.
+     */
+    fun searchOnlineLyrics(title: String, artist: String) {
+        val song = _currentSong.value
+        val effectiveTitle = title.trim().ifBlank { song?.title.orEmpty().trim() }
+        val effectiveArtist = artist.trim().ifBlank { song?.artist.orEmpty().trim() }
+
+        if (effectiveTitle.isBlank()) {
+            onlineLyricsSearchJob?.cancel()
+            onlineLyricsSearchJob = null
+            _onlineLyricsSearchResults.value = emptyList()
+            _onlineLyricsSearchError.value = false
+            _isSearchingOnlineLyrics.value = false
+            return
+        }
+
+        onlineLyricsSearchJob?.cancel()
+        _onlineLyricsSearchResults.value = emptyList()
+        _onlineLyricsSearchError.value = false
+        _isSearchingOnlineLyrics.value = true
+        onlineLyricsSearchSongId = song?.id
+
+        val targetSongId = song?.id
+        val targetDurationSec = song?.duration?.takeIf { it > 0 }?.let { (it / 1000).toInt() }
+
+        onlineLyricsSearchJob = viewModelScope.launch {
+            try {
+                val rawResults = repository.searchOnlineLyrics(
+                    title = effectiveTitle,
+                    artist = effectiveArtist,
+                    album = song?.album,
+                    durationSec = targetDurationSec
+                )
+
+                val candidates = rawResults.map { raw ->
+                    OnlineLyricsCandidate(
+                        id = raw.id,
+                        title = raw.trackName ?: raw.name.orEmpty(),
+                        artist = raw.artistName.orEmpty(),
+                        album = raw.albumName,
+                        durationSec = raw.duration?.toInt(),
+                        syncedLyrics = raw.syncedLyrics?.takeIf { it.isNotBlank() },
+                        plainLyrics = raw.plainLyrics?.takeIf { it.isNotBlank() },
+                        instrumental = raw.instrumental == true,
+                        score = OnlineLyricsMatcher.score(
+                            candidateTitle = raw.trackName ?: raw.name,
+                            candidateArtist = raw.artistName,
+                            candidateDurationSec = raw.duration?.toInt(),
+                            candidateInstrumental = raw.instrumental == true,
+                            targetTitle = effectiveTitle,
+                            targetArtist = effectiveArtist,
+                            targetDurationSec = targetDurationSec
+                        )
+                    )
+                }
+                    .filter { it.hasAnyLyrics }
+                    .sortedByDescending { it.score }
+                    .take(MAX_ONLINE_LYRICS_RESULTS)
+
+                if (onlineLyricsSearchSongId == targetSongId && _currentSong.value?.id == targetSongId) {
+                    _onlineLyricsSearchResults.value = candidates
+                    _isSearchingOnlineLyrics.value = false
+                }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                Log.e(TAG, "Online lyrics search failed", e)
+                if (onlineLyricsSearchSongId == targetSongId && _currentSong.value?.id == targetSongId) {
+                    _onlineLyricsSearchError.value = true
+                    _isSearchingOnlineLyrics.value = false
+                }
+            }
+        }
+    }
+
+    /**
+     * Applies a manually selected online result to the current song.
+     *
+     * Always writes the app's local JSON lyrics cache so the choice survives a
+     * restart. When [embedInFile] is true the same lyrics are also written into
+     * the audio file's tag via the existing Jaudiotagger pipeline.
+     */
+    fun applyOnlineLyrics(
+        candidate: OnlineLyricsCandidate,
+        embedInFile: Boolean,
+        onPermissionRequired: ((PendingLyricsWriteRequest) -> Unit)? = null,
+        onApplied: (() -> Unit)? = null
+    ) {
+        val song = _currentSong.value
+        if (song == null || !candidate.hasAnyLyrics) {
+            Log.w(TAG, "Cannot apply online lyrics - no song or empty candidate")
+            return
+        }
+
+        val lyricsData = candidate.toLyricsData()
+        lyricsFetchJob?.cancel()
+        onlineLyricsSearchJob?.cancel()
+
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val fileName = "${song.artist}_${song.title}.json"
+                        .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                    val lyricsDir = File(getApplication<Application>().filesDir, "lyrics")
+                    if (!lyricsDir.exists()) lyricsDir.mkdirs()
+                    File(lyricsDir, fileName).writeText(Gson().toJson(lyricsData))
+                    repository.updateLyricsCache(song.artist, song.title, song.id, lyricsData)
+                }
+
+                // Pin this song to the local copy so the automatic API source
+                // cannot overwrite the version the user explicitly selected.
+                appSettings.setSongLyricsPreference(song.id, "lrc")
+
+                currentFetchingSongId = song.id
+                currentLoadedLyricsSongId = song.id
+                _lyricsTimeOffset.value = 0
+                _isLoadingLyrics.value = false
+                _currentLyrics.value = lyricsData
+                Log.d(TAG, "Applied online lyrics for ${song.artist} - ${song.title} (source=${lyricsData.source})")
+                onApplied?.invoke()
+
+                if (embedInFile) {
+                    val text = lyricsData.getSyncedLyricsOrNull() ?: lyricsData.getPlainLyricsOrNull()
+                    if (!text.isNullOrBlank()) {
+                        embedLyricsInFile(
+                            lyrics = text,
+                            refreshAfterEmbed = false,
+                            onPermissionRequired = onPermissionRequired
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to apply online lyrics", e)
+            }
+        }
+    }
+
     /**
      * Clear lyrics cache for current song and refetch from sources
      */
@@ -8542,6 +8712,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun embedLyricsInFile(
         lyrics: String,
+        refreshAfterEmbed: Boolean = true,
         onSuccess: (() -> Unit)? = null,
         onError: ((String) -> Unit)? = null,
         onPermissionRequired: ((PendingLyricsWriteRequest) -> Unit)? = null
@@ -8549,7 +8720,10 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         metadataManagerHelper.embedLyricsInFile(
             lyrics = lyrics,
             onSuccess = {
-                clearLyricsCacheAndRefetch()
+                // Manual online search already wrote the chosen lyrics to the
+                // app cache; clearing it would immediately replace the user's
+                // pick with whatever the automatic source chain returns.
+                if (refreshAfterEmbed) clearLyricsCacheAndRefetch()
                 onSuccess?.invoke()
             },
             onError = onError,

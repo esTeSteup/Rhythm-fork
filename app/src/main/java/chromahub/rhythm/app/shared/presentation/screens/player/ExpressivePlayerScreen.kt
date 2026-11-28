@@ -109,6 +109,7 @@ import chromahub.rhythm.app.shared.presentation.components.dialogs.PlaybackPitch
 import chromahub.rhythm.app.shared.presentation.components.dialogs.PlaybackSpeedDialog
 import chromahub.rhythm.app.shared.presentation.components.player.SleepTimerBottomSheetNew
 import chromahub.rhythm.app.shared.presentation.components.lyrics.LyricsEditorBottomSheet
+import chromahub.rhythm.app.shared.presentation.components.lyrics.OnlineLyricsSearchButton
 import chromahub.rhythm.app.shared.presentation.components.lyrics.SyncedLyricsView
 import chromahub.rhythm.app.shared.presentation.components.lyrics.WordByWordLyricsView
 import chromahub.rhythm.app.shared.presentation.components.player.formatDuration
@@ -297,6 +298,7 @@ fun ExpressivePlayerScreen(
     swipeToDismissEnabled: Boolean = true,
     expansionFraction: Float = 1f,
     onNavigateToLyricsSettings: (() -> Unit)? = null,
+    onSearchOnlineLyrics: () -> Unit = {},
     onPlaybackSpeed: () -> Unit = {},
     onPlaybackPitch: () -> Unit = {},
     onEqualizer: () -> Unit = {},
@@ -1343,6 +1345,7 @@ fun ExpressivePlayerScreen(
                         onRetryLyrics = onRetryLyrics,
                         onShowLyricsEditor = onShowLyricsEditor,
                         onPickLyricsFile = onPickLyricsFile,
+                        onSearchOnlineLyrics = onSearchOnlineLyrics,
                         showTranslation = showLyricsTranslation,
                         showRomanization = showLyricsRomanization,
                         textAlignment = lyricsTextAlign,
@@ -2568,6 +2571,7 @@ private fun RhythmPlayerLyricsPanel(
     onRetryLyrics: () -> Unit,
     onShowLyricsEditor: () -> Unit,
     onPickLyricsFile: () -> Unit,
+    onSearchOnlineLyrics: () -> Unit,
     showTranslation: Boolean,
     showRomanization: Boolean,
     textAlignment: TextAlign,
@@ -2607,6 +2611,15 @@ private fun RhythmPlayerLyricsPanel(
                     Text(message, style = MaterialTheme.typography.bodyLarge, color = textColor.copy(alpha = 0.8f), textAlign = textAlignment)
                     if (!isLoadingLyrics) {
                         Spacer(Modifier.height(16.dp))
+                        OnlineLyricsSearchButton(
+                            onClick = {
+                                playerHaptic(HapticType.MEDIUM)
+                                onSearchOnlineLyrics()
+                            },
+                            containerColor = buttonContainerColor ?: MaterialTheme.colorScheme.primary,
+                            contentColor = buttonContentColor ?: MaterialTheme.colorScheme.onPrimary
+                        )
+                        Spacer(Modifier.height(8.dp))
                         RhythmGroupedButton(
                             size = RhythmButtonSize.Small
                         ) {

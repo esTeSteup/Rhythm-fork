@@ -61,6 +61,7 @@ import chromahub.rhythm.app.shared.presentation.components.icons.Icon
 import chromahub.rhythm.app.shared.presentation.components.icons.RhythmIcons
 import chromahub.rhythm.app.util.HapticUtils
 import chromahub.rhythm.app.util.HapticType
+import chromahub.rhythm.app.util.PendingLyricsWriteRequest
 import chromahub.rhythm.app.shared.presentation.components.common.ExpressiveShapeTarget
 import chromahub.rhythm.app.shared.presentation.components.common.rememberExpressiveShapeFor
 import chromahub.rhythm.app.shared.presentation.components.Material3SettingsGroup
@@ -79,6 +80,7 @@ import chromahub.rhythm.app.shared.presentation.components.bottomsheets.Playback
 import chromahub.rhythm.app.shared.presentation.components.player.ExpressiveBottomButtonsOrderBottomSheet
 import chromahub.rhythm.app.shared.presentation.components.player.SleepTimerBottomSheetNew
 import chromahub.rhythm.app.shared.presentation.components.lyrics.LyricsEditorBottomSheet
+import chromahub.rhythm.app.shared.presentation.components.lyrics.OnlineLyricsSearchSheet
 import chromahub.rhythm.app.shared.presentation.components.player.formatDuration
 import chromahub.rhythm.app.features.local.presentation.navigation.Screen
 import chromahub.rhythm.app.features.local.presentation.screens.LibraryTab
@@ -186,7 +188,22 @@ fun PlayerScreen(
 
     val context = LocalContext.current
     val lyricsTimeOffset by musicViewModel.lyricsTimeOffset.collectAsState()
+    val onlineLyricsSearchResults by musicViewModel.onlineLyricsSearchResults.collectAsState()
+    val isSearchingOnlineLyrics by musicViewModel.isSearchingOnlineLyrics.collectAsState()
+    val onlineLyricsSearchError by musicViewModel.onlineLyricsSearchError.collectAsState()
     var showLyricsEditorDialog by remember { mutableStateOf(false) }
+    var showOnlineLyricsSearch by remember { mutableStateOf(false) }
+
+    val openOnlineLyricsSearch: () -> Unit = {
+        musicViewModel.resetOnlineLyricsSearch()
+        showOnlineLyricsSearch = true
+    }
+
+    LaunchedEffect(song?.id) {
+        // A search sheet is tied to one track; don't leave stale results open
+        // when the queue advances underneath it.
+        if (showOnlineLyricsSearch) showOnlineLyricsSearch = false
+    }
 
     val integrationsEnabled by appSettings.integrationsEnabled.collectAsState()
     val appleCanvasEnabled by appSettings.appleCanvasEnabled.collectAsState()
@@ -235,6 +252,22 @@ fun PlayerScreen(
         } else {
             musicViewModel.cancelPendingLyricsWrite()
             Toast.makeText(context, R.string.materialplayerscreen_permission_denied_could_not, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    val requestLyricsWritePermission: (PendingLyricsWriteRequest) -> Unit = { pendingRequest ->
+        try {
+            val intentSenderRequest = androidx.activity.result.IntentSenderRequest.Builder(
+                pendingRequest.intentSender
+            ).build()
+            lyricsWritePermissionLauncher.launch(intentSenderRequest)
+        } catch (e: Exception) {
+            Toast.makeText(
+                context,
+                context.getString(R.string.failed_to_request_permission, e.message ?: ""),
+                Toast.LENGTH_LONG
+            ).show()
+            musicViewModel.cancelPendingLyricsWrite()
         }
     }
 
@@ -398,6 +431,7 @@ fun PlayerScreen(
             onRetryLyrics = onRetryLyrics,
             onShowLyricsEditor = { showLyricsEditorDialog = true },
             onPickLyricsFile = onPickLyricsFile,
+            onSearchOnlineLyrics = openOnlineLyricsSearch,
             onNavigateToLyricsSettings = {
                 try {
                     navController.navigate(Screen.TunerLyrics.route) {
@@ -890,6 +924,7 @@ fun PlayerScreen(
             lyrics = lyrics,
             isLoadingLyrics = isLoadingLyrics,
             onRetryLyrics = onRetryLyrics,
+            onSearchOnlineLyrics = openOnlineLyricsSearch,
             onEditLyrics = onEditLyrics,
             onPickLyricsFile = onPickLyricsFile,
             onSaveLyrics = onSaveLyrics,
@@ -953,6 +988,7 @@ fun PlayerScreen(
             onSeek = onSeek,
             onLyricsSeek = onLyricsSeek,
             onRetryLyrics = onRetryLyrics,
+            onSearchOnlineLyrics = openOnlineLyricsSearch,
             onClose = { showFullScreenLyrics = false },
             onShowLyricsEditor = { showLyricsEditorDialog = true },
             onNavigateToLyricsSettings = {
@@ -989,19 +1025,39 @@ fun PlayerScreen(
             onEmbedInFile = { editedLyrics ->
                 musicViewModel.embedLyricsInFile(
                     lyrics = editedLyrics,
-                    onPermissionRequired = { pendingRequest ->
-                        try {
-                            val intentSenderRequest = androidx.activity.result.IntentSenderRequest.Builder(
-                                pendingRequest.intentSender
-                            ).build()
-                            lyricsWritePermissionLauncher.launch(intentSenderRequest)
-                        } catch (e: Exception) {
+                    onPermissionRequired = requestLyricsWritePermission
+                )
+            },
+            onSearchOnlineLyrics = {
+                showLyricsEditorDialog = false
+                openOnlineLyricsSearch()
+            }
+        )
+    }
+
+    if (showOnlineLyricsSearch) {
+        OnlineLyricsSearchSheet(
+            song = song,
+            isStreamingMode = isStreamingMode,
+            results = onlineLyricsSearchResults,
+            isLoading = isSearchingOnlineLyrics,
+            hasError = onlineLyricsSearchError,
+            onSearch = { title, artist ->
+                musicViewModel.searchOnlineLyrics(title, artist)
+            },
+            onDismiss = { showOnlineLyricsSearch = false },
+            onApply = { candidate, embedInFile ->
+                musicViewModel.applyOnlineLyrics(
+                    candidate = candidate,
+                    embedInFile = embedInFile,
+                    onPermissionRequired = requestLyricsWritePermission,
+                    onApplied = {
+                        if (!embedInFile) {
                             Toast.makeText(
                                 context,
-                                "Failed to request permission: ${e.message}",
-                                Toast.LENGTH_LONG
+                                R.string.lyrics_search_online_applied,
+                                Toast.LENGTH_SHORT
                             ).show()
-                            musicViewModel.cancelPendingLyricsWrite()
                         }
                     }
                 )

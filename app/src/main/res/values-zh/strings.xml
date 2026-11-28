@@ -3209,4 +3209,24 @@
     <string name="lyrics_encoding_auto_desc">自动识别 UTF-8、UTF-16、GBK/GB18030、Big5、Shift-JIS、EUC-KR 等编码</string>
     <string name="lyrics_encoding_force_desc">始终使用 %1$s 解码</string>
     <string name="lyrics_encoding_reload_hint">修改后请重新打开歌曲或重新加载歌词以生效。</string>
+
+    <!-- Manual online lyrics search -->
+    <string name="lyrics_search_online">在线搜索</string>
+    <string name="lyrics_search_online_title">在线搜索歌词</string>
+    <string name="lyrics_search_online_subtitle">从 LRCLib 找到匹配的歌词并应用到当前歌曲</string>
+    <string name="lyrics_search_online_title_hint">歌曲名</string>
+    <string name="lyrics_search_online_artist_hint">歌手</string>
+    <string name="lyrics_search_online_action">搜索</string>
+    <string name="lyrics_search_online_empty">没有找到匹配的歌词，试试修改歌名或歌手。</string>
+    <string name="lyrics_search_online_error">无法连接 LRCLib，请检查网络后重试。</string>
+    <string name="lyrics_search_online_apply">仅应用</string>
+    <string name="lyrics_search_online_apply_and_embed">应用并嵌入文件</string>
+    <string name="lyrics_search_online_synced">逐行同步</string>
+    <string name="lyrics_search_online_plain">纯文本</string>
+    <string name="lyrics_search_online_instrumental">纯音乐</string>
+    <string name="lyrics_search_online_match">匹配 %1$d%%</string>
+    <string name="lyrics_search_online_source">来源：LRCLib（开放歌词库）</string>
+    <string name="lyrics_search_online_streaming_no_embed">只有本地文件才能嵌入歌词</string>
+    <string name="lyrics_search_online_applied">歌词已应用</string>
+    <string name="lyrics_search_online_results">%1$d 个结果</string>
 </resources>

@@ -215,6 +215,7 @@ import chromahub.rhythm.app.infrastructure.service.MediaPlaybackService
 
 import chromahub.rhythm.app.shared.presentation.components.player.PlayerChipOrderBottomSheet
 import chromahub.rhythm.app.shared.presentation.components.lyrics.LyricsEditorBottomSheet
+import chromahub.rhythm.app.shared.presentation.components.lyrics.OnlineLyricsSearchButton
 import chromahub.rhythm.app.shared.presentation.components.AudioQualityBadges
 import chromahub.rhythm.app.util.MediaUtils
 import chromahub.rhythm.app.util.windowScreenHeightDp
@@ -276,6 +277,7 @@ fun MaterialPlayerScreen(
     lyrics: chromahub.rhythm.app.shared.data.model.LyricsData? = null,
     isLoadingLyrics: Boolean = false,
     onRetryLyrics: () -> Unit = {},
+    onSearchOnlineLyrics: () -> Unit = {},
     onEditLyrics: (String) -> Unit = {},
     onPickLyricsFile: () -> Unit = {},
     onSaveLyrics: (String, String) -> Unit = { _, _ -> },
@@ -2191,6 +2193,15 @@ fun MaterialPlayerScreen(
                                                             if (!isLoadingLyrics) {
                                                                 Spacer(modifier = Modifier.height(16.dp))
 
+                                                                OnlineLyricsSearchButton(
+                                                                    onClick = {
+                                                                        playerHaptic(HapticType.MEDIUM)
+                                                                        onSearchOnlineLyrics()
+                                                                    }
+                                                                )
+
+                                                                Spacer(modifier = Modifier.height(8.dp))
+
                                                                 // Action buttons with expressive button group
                                                                 ExpressiveButtonGroup(
                                                                     modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -3768,10 +3779,14 @@ fun MaterialPlayerScreen(
                         }
                     }
                 )
+            },
+            onSearchOnlineLyrics = {
+                showLyricsEditorDialog = false
+                onSearchOnlineLyrics()
             }
         )
     }
-    
+
     // AutoEQ Suggestion Dialog
     if (showAutoEQSuggestion && detectedDevice != null) {
         val equalizerEnabled by appSettings.equalizerEnabled.collectAsState()

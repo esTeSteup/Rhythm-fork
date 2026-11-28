@@ -26,6 +26,7 @@ import chromahub.rhythm.app.network.RhythmLyricsApiService
 import chromahub.rhythm.app.network.RhythmLyricsResponse
 import chromahub.rhythm.app.network.RhythmLyricsLine
 import chromahub.rhythm.app.network.RhythmLyricsWord
+import chromahub.rhythm.app.network.LrcLibLyrics
 import chromahub.rhythm.app.network.DeezerApiService
 import chromahub.rhythm.app.network.DeezerArtist
 import chromahub.rhythm.app.network.DeezerAlbum
@@ -4750,6 +4751,99 @@ class MusicRepository(context: Context) {
         val notFoundLyrics = LyricsData("No lyrics found for this song", null, null)
         lyricsCache[cacheKey] = notFoundLyrics
         return@withContext notFoundLyrics
+    }
+
+    /**
+     * Searches LRCLib for the manual "search lyrics online" sheet.
+     *
+     * This intentionally bypasses the Integrations master switch: the user tapped
+     * "Search online", so the request is explicit. Results are deduplicated and
+     * only entries that actually contain lyrics are returned.
+     *
+     * Several query shapes are tried because LRCLib is strict about exact tags:
+     * track+artist, track+artist+album, a free-text query, and a feat.-stripped
+     * version. The caller ranks the results; this method does not choose one.
+     */
+    suspend fun searchOnlineLyrics(
+        title: String,
+        artist: String,
+        album: String? = null,
+        durationSec: Int? = null,
+    ): List<LrcLibLyrics> = withContext(Dispatchers.IO) {
+        val service = lrclibApiService ?: return@withContext emptyList()
+        val cleanTitle = sanitizeSearchQuery(title)
+        val cleanArtist = sanitizeSearchQuery(artist)
+        if (cleanTitle.isBlank()) return@withContext emptyList()
+
+        Log.d(TAG, "===== ONLINE LYRICS SEARCH: title='$cleanTitle', artist='$cleanArtist', album=$album, duration=$durationSec =====")
+
+        val found = LinkedHashMap<Int, LrcLibLyrics>()
+        var lastError: Exception? = null
+
+        suspend fun trySearch(description: String, block: suspend () -> List<LrcLibLyrics>) {
+            try {
+                val result = block()
+                result.forEach { entry ->
+                    if (entry.hasLyrics()) found[entry.id] = entry
+                }
+                Log.d(TAG, "LRCLib search '$description' -> ${result.size} raw, ${found.size} usable")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                lastError = e
+                Log.w(TAG, "LRCLib search '$description' failed: ${e.message}")
+            }
+        }
+
+        // 1. Exact track + artist
+        trySearch("track+artist") {
+            service.searchLyrics(
+                trackName = cleanTitle,
+                artistName = cleanArtist.takeIf { it.isNotBlank() }
+            )
+        }
+
+        // 2. Track + artist + album
+        if (found.isEmpty() && !album.isNullOrBlank()) {
+            trySearch("track+artist+album") {
+                service.searchLyrics(
+                    trackName = cleanTitle,
+                    artistName = cleanArtist.takeIf { it.isNotBlank() },
+                    albumName = sanitizeSearchQuery(album).takeIf { it.isNotBlank() }
+                )
+            }
+        }
+
+        // 3. Free-text query
+        if (found.isEmpty()) {
+            trySearch("free-text") {
+                service.searchLyrics(
+                    query = listOf(cleanArtist, cleanTitle)
+                        .filter { it.isNotBlank() }
+                        .joinToString(" ")
+                )
+            }
+        }
+
+        // 4. Drop feat./ft. credit suffixes
+        if (found.isEmpty()) {
+            val simplifiedArtist = cleanArtist.split(" feat.", " ft.", " featuring").first().trim()
+            val simplifiedTitle = cleanTitle.split(" feat.", " ft.", " featuring").first().trim()
+            if (simplifiedArtist != cleanArtist || simplifiedTitle != cleanTitle) {
+                trySearch("feat-stripped") {
+                    service.searchLyrics(
+                        trackName = simplifiedTitle,
+                        artistName = simplifiedArtist.takeIf { it.isNotBlank() }
+                    )
+                }
+            }
+        }
+
+        if (found.isEmpty() && lastError != null) {
+            throw lastError
+        }
+
+        found.values.toList()
     }
 
     private fun canonicalizeForMatch(str: String): String {

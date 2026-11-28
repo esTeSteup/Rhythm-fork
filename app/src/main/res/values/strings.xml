@@ -3119,4 +3119,24 @@
     <string name="viper_engine_status_title">Audio Engine Status</string>
     <string name="viper_engine_status_subtitle">ViPER4Android DSP Monitor</string>
     <string name="viper_engine_upstream">ViPER4Android on GitHub</string>
+
+    <!-- Manual online lyrics search -->
+    <string name="lyrics_search_online">Search online</string>
+    <string name="lyrics_search_online_title">Search lyrics online</string>
+    <string name="lyrics_search_online_subtitle">Find a version on LRCLib and apply it to this song</string>
+    <string name="lyrics_search_online_title_hint">Song title</string>
+    <string name="lyrics_search_online_artist_hint">Artist</string>
+    <string name="lyrics_search_online_action">Search</string>
+    <string name="lyrics_search_online_empty">No matching lyrics found. Try a different title or artist.</string>
+    <string name="lyrics_search_online_error">Could not reach LRCLib. Check your network and try again.</string>
+    <string name="lyrics_search_online_apply">Apply</string>
+    <string name="lyrics_search_online_apply_and_embed">Apply &amp; embed in file</string>
+    <string name="lyrics_search_online_synced">Line synced</string>
+    <string name="lyrics_search_online_plain">Plain text</string>
+    <string name="lyrics_search_online_instrumental">Instrumental</string>
+    <string name="lyrics_search_online_match">%1$d%% match</string>
+    <string name="lyrics_search_online_source">Source: LRCLib (open lyrics database)</string>
+    <string name="lyrics_search_online_streaming_no_embed">Embedding is only available for local files</string>
+    <string name="lyrics_search_online_applied">Lyrics applied</string>
+    <string name="lyrics_search_online_results">%1$d results</string>
 </resources>

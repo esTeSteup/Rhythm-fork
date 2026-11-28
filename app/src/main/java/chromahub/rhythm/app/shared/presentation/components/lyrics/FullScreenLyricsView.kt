@@ -87,6 +87,7 @@ fun FullScreenLyricsView(
     onSeek: (Float) -> Unit,
     onLyricsSeek: ((Long) -> Unit)?,
     onRetryLyrics: () -> Unit,
+    onSearchOnlineLyrics: () -> Unit = {},
     onClose: () -> Unit,
     onShowLyricsEditor: () -> Unit,
     onNavigateToLyricsSettings: () -> Unit,
@@ -660,6 +661,8 @@ fun FullScreenLyricsView(
                                         textAlign = TextAlign.Center
                                     )
                                     Spacer(modifier = Modifier.height(16.dp))
+                                    OnlineLyricsSearchButton(onClick = onSearchOnlineLyrics)
+                                    Spacer(modifier = Modifier.height(8.dp))
                                     Button(
                                         onClick = onRetryLyrics,
                                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
@@ -785,6 +788,22 @@ fun FullScreenLyricsView(
                         Column(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
+                            // Quick Online Lyrics Search (also available when
+                            // the current lyrics are for a different version)
+                            FilledTonalIconButton(
+                                onClick = {
+                                    HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
+                                    onSearchOnlineLyrics()
+                                },
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Icon(
+                                    imageVector = MaterialSymbolIcon("search", filled = true),
+                                    contentDescription = stringResource(R.string.lyrics_search_online),
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+
                             // Quick Open Lyrics Editor
                             FilledTonalIconButton(
                                 onClick = {
@@ -947,6 +966,8 @@ fun FullScreenLyricsView(
                                         textAlign = TextAlign.Center
                                     )
                                     Spacer(modifier = Modifier.height(16.dp))
+                                    OnlineLyricsSearchButton(onClick = onSearchOnlineLyrics)
+                                    Spacer(modifier = Modifier.height(8.dp))
                                     RhythmGroupedButton(
                                         size = RhythmButtonSize.Small
                                     ) {
@@ -1103,6 +1124,22 @@ fun FullScreenLyricsView(
                         Column(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
+                            // Quick Online Lyrics Search (also available when
+                            // the current lyrics are for a different version)
+                            FilledTonalIconButton(
+                                onClick = {
+                                    HapticUtils.performHapticFeedback(context, haptic, HapticType.LIGHT)
+                                    onSearchOnlineLyrics()
+                                },
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Icon(
+                                    imageVector = MaterialSymbolIcon("search", filled = true),
+                                    contentDescription = stringResource(R.string.lyrics_search_online),
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+
                             // Quick Open Lyrics Editor
                             FilledTonalIconButton(
                                 onClick = {
