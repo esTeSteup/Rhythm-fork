@@ -10,6 +10,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - 
 
+## [5.6.506.1362 Beta] - 2026-11-29
+
+### Added
+- **Manual Online Lyrics Search**: Search LRCLib from the player when a song has no lyrics or the current lyrics are for the wrong version.
+  - Ranked results with synced/plain badges, a preview line and a match score based on title, artist and duration.
+  - Apply the selected lyrics to the local cache, or embed them directly into the audio file tag (local files only).
+  - Entry points in the no-lyrics player state, the full-screen lyrics toolbar and the lyrics editor.
+
+### Changed
+- Applying a manually chosen result pins the song to its local lyrics copy so automatic online sources cannot overwrite the selection.
+
 ## [5.6.506.1361 Beta] - 2026-11-26
 
 ### Changed

@@ -1,0 +1,8 @@
+Rhythm v5.6 - Update
+
+• Search lyrics online from LRCLib when a song has none or the current version is wrong
+• Ranked results with match score, synced/plain badges and a preview line
+• Apply to the local cache or embed directly into the audio file tag
+• Entries: no-lyrics panel, full-screen lyrics toolbar and lyrics editor
+
+Thanks for using Rhythm ;)
